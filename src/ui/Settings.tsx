@@ -438,7 +438,6 @@ export function Preferences({
             <strong>{etiquetaHorario(vigente.verano)}</strong> rige hoy ({clockInput(vigente.ini)} a{' '}
             {clockInput(vigente.fin)}).
           </p>
-          <small>{vigente.texto}</small>
           <div className="form-grid">
             <label>
               Horario
