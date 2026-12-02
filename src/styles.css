@@ -1988,21 +1988,33 @@ input[type='checkbox']:checked::after {
 
 /* Ajustes: filas agrupadas por tema, índice fijo y barra de guardar siempre visible */
 .dialog.dialog-settings {
+  --gutter: 24px;
   width: min(640px, calc(100% - 32px));
   padding-bottom: 0;
 }
+@media (max-width: 720px) {
+  /* En el celular es una hoja a pantalla completa con márgenes de 18px. */
+  .dialog.dialog-settings {
+    --gutter: 18px;
+    width: 100%;
+    padding-bottom: 0;
+  }
+}
 .settings-form {
   gap: 0;
+  /* Sin esto, el índice de chips (más ancho que la pantalla) ensancha toda la columna. */
+  grid-template-columns: minmax(0, 1fr);
 }
 .settings-nav {
+  min-width: 0;
   position: sticky;
   top: 64px;
   z-index: 1;
   display: flex;
   gap: 6px;
   overflow-x: auto;
-  margin: -22px -24px 0;
-  padding: 10px 24px;
+  margin: -22px calc(-1 * var(--gutter)) 0;
+  padding: 10px var(--gutter);
   background: var(--surface);
   border-bottom: 1px solid var(--line);
   scrollbar-width: none;
@@ -2139,8 +2151,8 @@ input[type='checkbox']:checked::after {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin: 30px -24px 0;
-  padding: 12px 24px;
+  margin: 30px calc(-1 * var(--gutter)) 0;
+  padding: 12px var(--gutter) max(12px, env(safe-area-inset-bottom));
   background: var(--surface);
   border-top: 1px solid var(--line);
 }
