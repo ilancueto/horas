@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Clock3, Search, Plus, SlidersHorizontal } from 'lucide-react'
-import { clock, clockInput, daysBetween, decimal, fmtDate, monthEnd, number } from '../domain/dates'
+import { clock, clockInput, daysBetween, fmtDate, monthEnd } from '../domain/dates'
 import { chain, decimalTotals, entryWarnings, summarize, type DayRow } from '../domain/hours'
 import { blankEntry, periodSchema, type Entry, type Period } from '../domain/model'
 import { etiquetaHorario, horarioVigente } from '../domain/schedule'
@@ -252,7 +252,7 @@ export function PeriodView({
           {etiquetaHorario(vigente.verano)}
         </span>
         <span className="muted">
-          Hoy: {clockInput(vigente.ini)} a {clockInput(vigente.fin)}. {vigente.texto}
+          Hoy: {clockInput(vigente.ini)} a {clockInput(vigente.fin)}
         </span>
       </p>
       <section className="overview overview-period" aria-label="Totales del período">
@@ -306,31 +306,6 @@ export function PeriodView({
           </small>
         </div>
       </section>
-      {period.excel && (
-        <details className="reference">
-          <summary>Totales de la planilla original</summary>
-          <div className="reference-grid">
-            {(
-              [
-                ['Normales', 'normal'],
-                ['Al 50%', 'extra'],
-                ['Al 100%', 'double'],
-                ['Total', 'total'],
-              ] as const
-            ).map(([label, key]) => (
-              <div key={key}>
-                <strong>{label}</strong>
-                <small>Excel {number(period.excel![key])} h</small>
-                <small>Por minutos exactos {number(decimal(totals[key]))} h</small>
-              </div>
-            ))}
-          </div>
-          <small>
-            Este período muestra los decimales con el redondeo por jornada de Excel. El formato h:mm
-            conserva los minutos exactos.
-          </small>
-        </details>
-      )}
       {totals.pending > 0 && (
         <div className="pending-banner">
           <span>
