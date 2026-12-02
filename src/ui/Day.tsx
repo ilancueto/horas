@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from 'react'
 import { Copy, WandSparkles } from 'lucide-react'
 import { clock, clockInput, decimal, fmtDate, number, parseClock } from '../domain/dates'
 import { entryWarnings, type DayRow } from '../domain/hours'
+import { horarioVigente } from '../domain/schedule'
 import { blankEntry, leaveLabels, type Entry, type Period, type Settings } from '../domain/model'
 import { apply, notify, useHours } from '../data/db'
 import { DeleteActions, Dialog } from './base'
@@ -100,7 +101,7 @@ export function DayEditor({
     () => ledger.entries.find((e) => e.date === date) ?? blankEntry(date, settings),
   )
   const locked = period.status !== 'Abierto' && settings.lockClosed
-  const warnings = entryWarnings(entry, period, ledger.entries)
+  const warnings = entryWarnings(entry, period)
   const patch = (value: Partial<Entry>) => setEntry((e) => ({ ...e, ...value }))
   return (
     <Dialog
@@ -153,8 +154,8 @@ export function DayEditor({
               disabled={locked}
               onClick={() =>
                 patch({
-                  start: settings.start,
-                  end: settings.end,
+                  start: horarioVigente(settings, date).ini,
+                  end: horarioVigente(settings, date).fin,
                   breakMinutes: settings.breakMinutes,
                 })
               }

@@ -12,6 +12,7 @@ import {
   rulesId,
   rulesSchema,
   rulesRecordSchema,
+  settingsProblem,
   type RulesRecord,
   type Collection,
   type Item,
@@ -222,7 +223,7 @@ export async function undo(redo = false) {
 async function writeSettings(settings: Settings) {
   const previous = useHours.getState().settings
   const rules = rulesSchema.parse(settings)
-  if (rules.start >= rules.end) throw new Error('Invalid work window')
+  if (settingsProblem(settings)) throw new Error('Invalid settings')
   await putMeta('settings', settings)
   if (JSON.stringify(rules) === JSON.stringify(rulesSchema.parse(previous))) return
   const data = rulesRecordSchema.parse({ id: rulesId, ...rules })
@@ -239,8 +240,10 @@ async function writeSettings(settings: Settings) {
 export async function saveSettings(patch: Partial<Settings>) {
   return serial(async () => {
     const settings = settingsSchema.parse({ ...useHours.getState().settings, ...patch })
-    if (settings.start >= settings.end) {
-      notify('La salida habitual tiene que ser posterior a la entrada.')
+    // Se valida el resultado de mezclar el parche con lo ya guardado, no solo el parche.
+    const problem = settingsProblem(settings)
+    if (problem) {
+      notify(problem)
       return false
     }
     await db.transaction('rw', db.meta, db.records, db.queue, () => writeSettings(settings))

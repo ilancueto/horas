@@ -42,8 +42,11 @@ describe('horas por franja', () => {
     [sun, 480, 720, 60, 0, 0, 3],
     [sun, 480, 840, 60, 0, 0, 5],
     [holiday.date, 480, 720, 60, 0, 0, 3],
-    [sat, 1320, 360, 60, 0, 0, 7],
-    [fri, 1320, 360, 60, 0, 7, 0],
+    // Sin turnos nocturnos: la salida anterior a la entrada no suma nada.
+    [sat, 1320, 360, 60, 0, 0, 0],
+    [fri, 1320, 360, 60, 0, 0, 0],
+    // Lo anterior a la entrada no se paga.
+    [fri, 345, 1005, 60, 8, 0, 0],
     [fri, 465, 510, 60, 0, 0, 0],
     [fri, 960, 1080, 90, 0, 0.5, 0],
   ])('%s %i–%i, descanso %i', (date, start, end, breakMinutes, normal, extra, double) => {
@@ -194,15 +197,15 @@ describe('saldo de francos', () => {
     })
   })
   it('usa el saldo decimal exacto y cuenta los movimientos desde la fecha inclusive', () => {
-    const compSince = '2026-11-10'
-    const settings = { ...rules, early: 'double' as const, compSince, compOpeningCentihours: 2551 }
+    const compSince = '2026-11-15'
+    const settings = { ...rules, compSince, compOpeningCentihours: 2551 }
     const entries = [
-      shift('2026-11-09', 345, 465),
-      shift(compSince, 345, 465),
-      shift('2026-11-11', 465, 525),
-      shift('2026-11-23', 345, 465),
+      shift('2026-11-08', 480, 600),
+      shift(compSince, 480, 600),
+      shift('2026-11-16', 465, 525),
+      shift('2026-11-29', 480, 600),
     ]
-    const comps = [comp('2026-11-09'), comp(compSince), comp('2026-11-23')]
+    const comps = [comp('2026-11-08'), comp(compSince), comp('2026-11-29')]
     expect(compBalance({ ...emptyLedger, entries, comps }, settings, now)).toMatchObject({
       opening: 3,
       openingMinutes: 1530.6,
@@ -259,16 +262,15 @@ describe('saldo de francos', () => {
       earnedDates: [],
     })
   })
-  it('un turno nocturno de sábado a domingo suma su parte al 100%', () => {
+  it('un turno con la salida anterior a la entrada no suma al saldo', () => {
     const night = shift('2026-11-21', 1320, 360)
-    const expected = calculate(night, rules, new Map()).double
-    expect(expected).toBeGreaterThan(360)
-    expect(compBalance({ ...emptyLedger, entries: [night] }, rules, now).accumulated).toBe(expected)
+    expect(calculate(night, rules, new Map()).total).toBe(0)
+    expect(compBalance({ ...emptyLedger, entries: [night] }, rules, now).accumulated).toBe(0)
   })
   it('un franco nunca se cuenta dos veces aunque una jornada cruce varios múltiplos', () => {
-    const settings = { ...rules, compOpeningMinutes: 470 }
-    // 0 → 0 es un turno de 24 h (la salida <= entrada cruza la medianoche): 1440 min al 100%.
-    const entries = [shift('2026-11-01', 0, 0), shift('2026-11-08', 480, 490)]
+    const settings = { ...rules, compOpeningMinutes: 471 }
+    // El domingo 01/11 de 00:00 a 23:59 son 1439 min al 100%.
+    const entries = [shift('2026-11-01', 0, 1439), shift('2026-11-08', 480, 490)]
     const balance = compBalance({ ...emptyLedger, entries }, settings, now)
     expect(balance.earnedDates).toEqual(['2026-11-01', '2026-11-01', '2026-11-01', '2026-11-08'])
     expect(balance).toMatchObject({ accumulated: 1920, earned: 4, remainder: 0 })

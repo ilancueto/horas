@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Clock3, Search, Plus, SlidersHorizontal } from 'lucide-react'
-import { clock, daysBetween, decimal, fmtDate, monthEnd, number } from '../domain/dates'
+import { clock, clockInput, daysBetween, decimal, fmtDate, monthEnd, number } from '../domain/dates'
 import { chain, decimalTotals, entryWarnings, summarize, type DayRow } from '../domain/hours'
 import { blankEntry, periodSchema, type Entry, type Period } from '../domain/model'
+import { etiquetaHorario, horarioVigente } from '../domain/schedule'
 import { apply, notify, useHours } from '../data/db'
 import { Dialog, Empty } from './base'
 import { DayBadge, Hours, TimeField } from './Day'
@@ -144,7 +145,7 @@ export function PeriodView({
   reconcile: () => void
   calculate: () => void
 }) {
-  const { ledger, settings } = useHours()
+  const { settings } = useHours()
   const [filter, setFilter] = useState('all')
   const [query, setQuery] = useState('')
   if (!period)
@@ -177,13 +178,14 @@ export function PeriodView({
         (filter === 'extras' && (r.hours.extra || r.hours.double))),
   )
   const locked = period.status !== 'Abierto' && settings.lockClosed
+  const vigente = horarioVigente(settings, today)
   function save(row: DayRow, patch: Partial<Entry>) {
     if (locked) {
       notify('El período está bloqueado. Cambiá su estado para editar.')
       return
     }
     const entry = { ...(row.entry ?? blankEntry(row.date, settings)), ...patch }
-    const warnings = entryWarnings(entry, period!, ledger.entries)
+    const warnings = entryWarnings(entry, period!)
     void apply(
       () => {
         const latest = useHours.getState().ledger.entries.find((e) => e.date === row.date)
@@ -245,6 +247,14 @@ export function PeriodView({
         <button onClick={reconcile}>Conciliar recibo</button>
         <button onClick={calculate}>¿Cuánto valen?</button>
       </div>
+      <p className="schedule-note" role="status" aria-label="Horario vigente hoy">
+        <span className="badge" data-verano={vigente.verano}>
+          {etiquetaHorario(vigente.verano)}
+        </span>
+        <span className="muted">
+          Hoy: {clockInput(vigente.ini)} a {clockInput(vigente.fin)}. {vigente.texto}
+        </span>
+      </p>
       <section className="overview overview-period" aria-label="Totales del período">
         <div className="tile total-tile">
           <span>

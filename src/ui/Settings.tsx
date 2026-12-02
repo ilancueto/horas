@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Clock3, Cloud, FileSpreadsheet, Plus, ShieldCheck, Timer } from 'lucide-react'
-import { clock, decimal, number } from '../domain/dates'
+import { clock, clockInput, decimal, number } from '../domain/dates'
 import { compMinutes, compOpeningSeconds, decimalTotals, type DayRow } from '../domain/hours'
+import { etiquetaHorario, horarioVigente } from '../domain/schedule'
 import { ars, extraPay } from '../domain/pay'
 import {
   compOpeningCentihours,
   defaults,
   emptyLedger,
   emptyPrivate,
+  settingsProblem,
   settingsSchema,
   type Period,
   type Settings,
@@ -45,7 +47,7 @@ function ScheduleFields({
         <TimeField
           value={draft.start}
           label="Entrada habitual"
-          save={(start) => start !== null && patch({ start })}
+          save={(start) => patch({ start: start ?? defaults.start })}
         />
       </label>
       <label>
@@ -53,7 +55,7 @@ function ScheduleFields({
         <TimeField
           value={draft.end}
           label="Salida habitual"
-          save={(end) => end !== null && patch({ end })}
+          save={(end) => patch({ end: end ?? defaults.end })}
         />
       </label>
       <label>
@@ -293,6 +295,7 @@ export function Preferences({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const patch = (p: Partial<Settings>) => setDraft((d) => ({ ...d, ...p }))
+  const vigente = horarioVigente(draft, today)
   return (
     <Dialog title="Ajustes" close={() => !busy && close()}>
       {wipe ? (
@@ -383,10 +386,14 @@ export function Preferences({
                   compOpeningMinutes: legacyMinutes % compMinutes,
                 }
               : draft
-            if (!settingsSchema.safeParse(next).success || next.start >= next.end) {
-              setError(
-                'Revisá los valores. La salida habitual tiene que ser posterior a la entrada.',
-              )
+            if (!settingsSchema.safeParse(next).success) {
+              setError('Revisá los valores de los ajustes.')
+              return
+            }
+            // Mismo chequeo que al guardar: la entrada y la salida, y que el verano no termine antes de empezar.
+            const problem = settingsProblem(next)
+            if (problem) {
+              setError(problem)
               return
             }
             setBusy(true)
@@ -398,7 +405,10 @@ export function Preferences({
                 return
               }
               const nextPin = clearPin ? null : pinValue ? await makePin(pinValue) : pin
-              await saveSettings(next)
+              if (!(await saveSettings(next))) {
+                setError('No se pudieron guardar los ajustes. Revisá los horarios y las fechas.')
+                return
+              }
               await savePrivate({ ...privateData, rate: enabled ? Number(rate) : null })
               await putMeta('pin', nextPin)
               pinChanged(nextPin)
@@ -422,18 +432,67 @@ export function Preferences({
                 save={(saturday) => saturday !== null && patch({ saturday })}
               />
             </label>
+          </div>
+          <h4>Horario de verano</h4>
+          <p role="status">
+            <strong>{etiquetaHorario(vigente.verano)}</strong> rige hoy ({clockInput(vigente.ini)} a{' '}
+            {clockInput(vigente.fin)}).
+          </p>
+          <small>{vigente.texto}</small>
+          <div className="form-grid">
             <label>
-              Antes de la entrada
+              Horario
               <select
-                value={draft.early}
-                onChange={(e) => patch({ early: e.target.value as Settings['early'] })}
+                value={draft.scheduleMode}
+                onChange={(e) =>
+                  patch({ scheduleMode: e.target.value as Settings['scheduleMode'] })
+                }
               >
-                <option value="extra">Al 50%</option>
-                <option value="normal">Normal</option>
-                <option value="double">Al 100%</option>
+                <option value="dates">Según las fechas de verano</option>
+                <option value="summer">Siempre verano</option>
+                <option value="normal">Siempre normal</option>
               </select>
             </label>
+            <label>
+              Verano desde
+              <input
+                type="date"
+                required
+                aria-label="Verano desde"
+                value={draft.summerFrom}
+                onChange={(e) => patch({ summerFrom: e.target.value || defaults.summerFrom })}
+              />
+            </label>
+            <label>
+              Verano hasta
+              <input
+                type="date"
+                aria-label="Verano hasta"
+                value={draft.summerTo ?? ''}
+                onChange={(e) => patch({ summerTo: e.target.value || null })}
+              />
+            </label>
+            <label>
+              Entrada de verano
+              <TimeField
+                value={draft.summerStart}
+                label="Entrada de verano"
+                save={(summerStart) => patch({ summerStart: summerStart ?? defaults.summerStart })}
+              />
+            </label>
+            <label>
+              Salida de verano
+              <TimeField
+                value={draft.summerEnd}
+                label="Salida de verano"
+                save={(summerEnd) => patch({ summerEnd: summerEnd ?? defaults.summerEnd })}
+              />
+            </label>
           </div>
+          <small>
+            Dejá "hasta" vacío si todavía no sabés cuándo termina. El último día cuenta como verano.
+            Las horas normales fuera de verano son la entrada y la salida habituales de arriba.
+          </small>
           <h4 id="saldo-inicial">Saldo inicial de compensatorios</h4>
           <small>
             Cada 8 horas al 100% equivalen a un franco. Para un saldo nuevo, se cuentan las jornadas
@@ -706,18 +765,21 @@ export function Help({ close }: { close: () => void }) {
           <Timer size={17} /> Una jornada habitual
         </h3>
         <p>
-          De lunes a viernes, 07:45–16:45 con 60 minutos de descanso da 8 horas normales. Si salís a
-          las 17:20, sumás {clock(35)} al 50% ({number(decimal(35))} h).
+          De lunes a viernes, las horas normales son las que caen dentro de la franja del horario
+          que rige ese día: 07:00–16:00 en verano y 07:45–16:45 el resto del año (se cambian en
+          Ajustes). Lo que queda fuera de la franja suma al 50%. Con 07:45–16:45 y 60 minutos de
+          descanso da 8 horas normales; si salís a las 17:20, sumás {clock(35)} al 50% (
+          {number(decimal(35))} h).
         </p>
         <h3>Fines de semana y feriados</h3>
         <p>
           El sábado suma al 50% hasta las 13:00 y al 100% después. Domingos y feriados suman al
           100%. El descanso se descuenta en orden de normales, 50% y 100%.
         </p>
-        <h3>Turnos nocturnos</h3>
+        <h3>Antes de la entrada</h3>
         <p>
-          Si la salida es igual o anterior a la entrada, se toma como salida del día siguiente. Cada
-          tramo se clasifica según su fecha.
+          Lo que se trabaja antes de la hora de entrada no se paga. La salida tiene que ser
+          posterior a la entrada: no hay turnos nocturnos.
         </p>
         <h3>Atajos</h3>
         <p>

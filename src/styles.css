@@ -534,6 +534,17 @@ small,
   background: transparent;
   border: 2px solid var(--amber-ink);
 }
+.schedule-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 16px;
+}
+.schedule-note .muted {
+  flex: 1 1 260px;
+  font-size: 0.875rem;
+}
 .status-line {
   margin-bottom: 16px;
 }
