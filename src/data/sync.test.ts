@@ -198,3 +198,42 @@ it('al guardar las reglas se sincroniza el saldo inicial', async () => {
     compOpeningCentihours: 2551,
   })
 })
+it('conserva el saldo decimal recibido si otro dispositivo anterior cambia el horario', async () => {
+  const server = new MockBackend()
+  await putMeta('settings', defaults)
+  const date = '2026-11-10'
+  const opening = { compSince: date, compOpeningDays: 3, compOpeningMinutes: 91 }
+  const data = { id: rulesId, ...rulesSchema.parse({ ...defaults, ...opening }) }
+  const pushRules = (data: unknown) =>
+    server.push([
+      { id: rulesId, collection: 'rules', revision: crypto.randomUUID(), deleted: false, data },
+    ])
+  await pushRules({ ...data, compOpeningCentihours: 2551 })
+  await cycle(server)
+  expect(useHours.getState().settings.compOpeningCentihours).toBe(2551)
+
+  const { compOpeningCentihours, ...legacy } = data
+  void compOpeningCentihours
+  await pushRules({ ...legacy, start: 480 })
+  await cycle(server)
+  expect(useHours.getState().settings).toMatchObject({
+    start: 480,
+    ...opening,
+    compOpeningCentihours: 2551,
+  })
+
+  await pushRules({ ...legacy, compOpeningDays: 2 })
+  await cycle(server)
+  expect(useHours.getState().settings).toMatchObject({
+    ...opening,
+    compOpeningDays: 2,
+    compOpeningCentihours: null,
+  })
+
+  await pushRules(legacy)
+  await cycle(server)
+  expect((await db.records.get(rulesId))?.data).toMatchObject({
+    ...opening,
+    compOpeningCentihours: null,
+  })
+})

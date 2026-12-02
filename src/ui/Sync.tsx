@@ -19,8 +19,13 @@ import {
   createCloud,
   linkedOwner,
 } from '../data/cloud'
-import { cycle, encodeChanges, retryDelay, stageInitial, type CloudRow } from '../data/syncEngine'
-import { createEncryption, unlockEncryption, type Encryption } from '../data/crypto'
+import { cycle, retryDelay, stageInitial, type CloudRow } from '../data/syncEngine'
+import {
+  exportMigrationKey,
+  InvalidEncryptionKey,
+  unlockEncryption,
+  type Encryption,
+} from '../data/crypto'
 import { Dialog } from './base'
 
 type Status =
@@ -29,11 +34,6 @@ type Merge = { local: number; remote: number; rows: CloudRow[] }
 
 const invalidKey = 'La clave de sincronización no es válida.'
 const isInvalidKey = (error: unknown) => error instanceof CloudError && error.status === 401
-const rememberedEncryption = z.object({
-  owner: z.string(),
-  salt: z.string(),
-  key: z.custom<CryptoKey>((key) => typeof CryptoKey !== 'undefined' && key instanceof CryptoKey),
-})
 
 /** Resultado de conectar, más `phrase` = la frase de paso no abre la nube. */
 export type Joined = Connection | 'phrase' | 'connected'
@@ -73,7 +73,7 @@ export function useSync(enabled: boolean) {
   const [encryption, setEncryption] = useState<Encryption | null>(null)
   const [issue, setIssue] = useState('')
   const busy = useRef(false)
-  const secret = useRef<{ credential: string; salt: string; key: CryptoKey } | null>(null)
+  const secret = useRef<{ config: Encryption; key: CryptoKey } | null>(null)
   const perform = useRef<() => Promise<void>>(async () => undefined)
   const confirm = useRef<() => Promise<void>>(async () => undefined)
   // Quien espera el primer ciclo con una clave recién guardada (ver `connect`).
@@ -169,27 +169,13 @@ export function useSync(enabled: boolean) {
         }
         const config = await cloud.encryption()
         if (!alive) return
-        let key: CryptoKey | undefined
-        if (config) {
-          const current = secret.current
-          if (current?.credential === effectKey && current?.salt === config.salt) {
-            key = current.key
-          } else {
-            const saved = await getMeta(
-              'syncEncryption',
-              rememberedEncryption.nullable(),
-              null,
-            ).catch(() => null)
-            if (!alive || epoch.current !== started) return
-            if (saved?.owner === owner && saved.salt === config.salt) key = saved.key
-          }
-        }
         setEncryption(config)
-        if (config && !key) {
+        if (config && secret.current?.config.salt !== config.salt) {
           setStatus('Nube bloqueada')
           finish('locked')
           return
         }
+        const key = config ? secret.current?.key : undefined
         if (!linked) {
           const remote = await cloud.pull()
           const local = (await db.records.toArray()).filter(
@@ -297,18 +283,12 @@ export function useSync(enabled: boolean) {
   async function saveKey(value: string) {
     const key = value.trim()
     if (!key) throw new Error('Escribí la clave de sincronización.')
-    await db.transaction('rw', db.meta, async () => {
-      if ((await db.meta.get('syncKey'))?.value !== key) await db.meta.delete('syncEncryption')
-      await putMeta('syncKey', key)
-    })
+    await putMeta('syncKey', key)
     setIssue('')
     setCredential({ key })
   }
   async function removeKey() {
-    await db.transaction('rw', db.meta, async () => {
-      await db.meta.delete('syncEncryption')
-      await putMeta('syncKey', null)
-    })
+    await putMeta('syncKey', null)
     secret.current = null
     setIssue('')
     setCredential(null)
@@ -413,7 +393,9 @@ export function useSync(enabled: boolean) {
       let wrong = false
       const result = await waitCycle(session.key, async () => {
         try {
-          await changeEncryption(phrase)
+          const key = await unlockEncryption(phrase, encryption)
+          secret.current = { config: encryption, key }
+          await syncNow()
         } catch (error) {
           wrong = true
           throw error
@@ -496,47 +478,14 @@ export function useSync(enabled: boolean) {
       } else notify(connectionText[outcome])
     })()
   }, [enabled, loaded, credential, linkOpened])
-  async function rememberKey(syncKey: string, config: Encryption, key: CryptoKey) {
-    // IndexedDB guarda la CryptoKey no exportable. La frase solo se usa para derivarla.
-    try {
-      await db.transaction('rw', db.meta, async () => {
-        if ((await db.meta.get('syncKey'))?.value !== syncKey) return
-        await putMeta('syncEncryption', { owner, salt: config.salt, key })
-      })
-    } catch {
-      notify('La nube se desbloqueó, pero este navegador no pudo recordar el acceso.')
-    }
-    secret.current = { credential: syncKey, salt: config.salt, key }
-  }
-  async function changeEncryption(phrase: string) {
-    if (!api || !credential || !enabled) return
-    if (encryption) {
-      const key = await unlockEncryption(phrase, encryption)
-      await rememberKey(credential.key, encryption, key)
-      await syncNow()
-      return
-    }
-    if (status !== 'Sincronizado')
-      throw new Error('Sincronizá primero antes de activar el cifrado.')
+  async function disableEncryption(phrase: string) {
+    if (!api || !enabled || !encryption) return
+    const decryptionKey = await exportMigrationKey(phrase, encryption)
     busy.current = true
     try {
-      const { key, config } = await createEncryption(phrase)
-      const rows = await api.pull()
-      const changes = await encodeChanges(
-        rows
-          .filter((r) => r.deleted_at === null)
-          .map((r) => ({
-            id: r.id,
-            collection: r.collection,
-            revision: r.revision,
-            deleted: false,
-            data: r.data as never,
-          })),
-        key,
-      )
-      await api.enable(config, changes)
-      await rememberKey(credential.key, config, key)
-      setEncryption(config)
+      await api.disableEncryption(decryptionKey)
+      secret.current = null
+      setEncryption(null)
     } finally {
       busy.current = false
       await syncNow()
@@ -549,7 +498,7 @@ export function useSync(enabled: boolean) {
     issue,
     agree,
     syncNow,
-    changeEncryption,
+    disableEncryption,
     canSend: cloudConfigured,
     hasKey: Boolean(credential),
     saveKey,
@@ -569,7 +518,6 @@ export type SyncState = ReturnType<typeof useSync>
 export function SyncPanel({ sync }: { sync: SyncState }) {
   const [key, setKey] = useState('')
   const [phrase, setPhrase] = useState('')
-  const [repeat, setRepeat] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   async function action(run: () => Promise<void>, fail: string) {
@@ -648,62 +596,44 @@ export function SyncPanel({ sync }: { sync: SyncState }) {
             </p>
           )}
           <Pairing sync={sync} />
-          <h3>Cifrado de extremo a extremo</h3>
-          {sync.encryption && sync.status !== 'Nube bloqueada' ? (
-            <p className="muted">Cifrado activo para los registros en la nube.</p>
-          ) : (
+          {sync.encryption && (
             <form
               className="stack"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (!sync.encryption && phrase !== repeat) {
-                  setMessage('Las frases tienen que coincidir.')
-                  return
-                }
-                void action(
-                  async () => {
-                    await sync.changeEncryption(phrase)
-                    setPhrase('')
-                    setRepeat('')
-                  },
-                  sync.encryption
-                    ? 'La frase no coincide o no se pudo conectar.'
-                    : 'Sincronizá primero y volvé a intentar. La nube puede haber cambiado durante la activación.',
-                )
+                const currentPhrase = phrase
+                setPhrase('')
+                void action(async () => {
+                  try {
+                    await sync.disableEncryption(currentPhrase)
+                    setMessage('Se desactivó el cifrado de la nube.')
+                  } catch (error) {
+                    if (error instanceof InvalidEncryptionKey) {
+                      setMessage('La frase no coincide. Probá de nuevo.')
+                      return
+                    }
+                    throw error
+                  }
+                }, 'No se pudo desactivar el cifrado. Probá de nuevo.')
               }}
             >
               <p className="muted">
-                Horarios recuerda el desbloqueo en este dispositivo. Guardá la frase para vincular
-                otro dispositivo o volver a conectar si borrás los datos del navegador.
+                Ingresá tu frase de paso una última vez. La nube conservará tus jornadas y seguirá
+                protegida por tu clave de sincronización.
               </p>
               <label>
                 Frase de paso
                 <input
                   type="password"
-                  autoComplete={sync.encryption ? 'current-password' : 'new-password'}
+                  autoComplete="current-password"
                   value={phrase}
                   required
-                  minLength={12}
+                  maxLength={4096}
                   onChange={(e) => setPhrase(e.target.value)}
                 />
               </label>
-              {!sync.encryption && (
-                <label>
-                  Repetir frase de paso
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    value={repeat}
-                    required
-                    minLength={12}
-                    onChange={(e) => setRepeat(e.target.value)}
-                  />
-                </label>
-              )}
               <div className="actions">
-                <button disabled={busy || (!sync.encryption && sync.status !== 'Sincronizado')}>
-                  {sync.encryption ? 'Desbloquear nube' : 'Activar cifrado'}
-                </button>
+                <button disabled={busy}>Desactivar cifrado</button>
               </div>
             </form>
           )}
