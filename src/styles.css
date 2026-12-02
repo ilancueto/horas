@@ -1921,6 +1921,8 @@ input[type='checkbox']:checked::after {
   }
   .bottom-nav {
     inset: auto 10px max(10px, env(safe-area-inset-bottom));
+    /* La barra ya flota por encima de la zona del iPhone: sin ese espacio dentro, para que quede centrada. */
+    padding: 6px 7px;
     border: 1px solid var(--line);
     border-radius: 22px;
     background: color-mix(in oklch, var(--surface) 82%, transparent);
