@@ -612,7 +612,9 @@ test('vincula: una sola conexión a la vez (enlace con el diálogo abierto y dob
   }
 })
 
-test('vincula: con la nube cifrada pide la frase de paso antes de entrar', async ({ browser }) => {
+test('vincula: pide la frase en un dispositivo nuevo y recuerda el desbloqueo', async ({
+  browser,
+}) => {
   const server = createWorker()
   const phrase = 'una frase de paso larga'
   const first = await browser.newContext(),
@@ -628,6 +630,10 @@ test('vincula: con la nube cifrada pide la frase de paso antes de entrar', async
     await a.getByRole('button', { name: 'Activar cifrado' }).click()
     await expect(a.getByText('Cifrado activo para los registros en la nube.')).toBeVisible()
     expect(server.encrypted()).toBe(true)
+    await a.reload()
+    await more(a)
+    await expect(status(a, 'Sincronizado')).toBeVisible()
+    await expect(a.getByText('Cifrado activo para los registros en la nube.')).toBeVisible()
     const pushes = server.pushes()
 
     // Bienvenida: la clave abre el paso de la frase de paso sin marcar nada.
@@ -648,8 +654,15 @@ test('vincula: con la nube cifrada pide la frase de paso antes de entrar', async
     await expect(b.getByRole('region', { name: 'Totales del período' })).toContainText(
       '1 día trabajado',
     )
+    await b.reload()
+    await more(b)
+    await expect(status(b, 'Sincronizado')).toBeVisible()
+    await expect(b.getByText('Cifrado activo para los registros en la nube.')).toBeVisible()
     expect(server.pushes()).toBe(pushes)
     expect(periodsIn(server)).toBe(1)
+    await b.getByRole('button', { name: 'Quitar clave' }).click()
+    await connect(b, secret)
+    await expect(b.getByRole('button', { name: 'Desbloquear nube' })).toBeVisible()
 
     // Enlace en un perfil nuevo: la bienvenida queda en el paso de la frase; cancelar limpia.
     const c = await third.newPage()

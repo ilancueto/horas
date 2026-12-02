@@ -29,6 +29,11 @@ type Merge = { local: number; remote: number; rows: CloudRow[] }
 
 const invalidKey = 'La clave de sincronización no es válida.'
 const isInvalidKey = (error: unknown) => error instanceof CloudError && error.status === 401
+const rememberedEncryption = z.object({
+  owner: z.string(),
+  salt: z.string(),
+  key: z.custom<CryptoKey>((key) => typeof CryptoKey !== 'undefined' && key instanceof CryptoKey),
+})
 
 /** Resultado de conectar, más `phrase` = la frase de paso no abre la nube. */
 export type Joined = Connection | 'phrase' | 'connected'
@@ -68,7 +73,7 @@ export function useSync(enabled: boolean) {
   const [encryption, setEncryption] = useState<Encryption | null>(null)
   const [issue, setIssue] = useState('')
   const busy = useRef(false)
-  const secret = useRef<{ config: Encryption; key: CryptoKey } | null>(null)
+  const secret = useRef<{ credential: string; salt: string; key: CryptoKey } | null>(null)
   const perform = useRef<() => Promise<void>>(async () => undefined)
   const confirm = useRef<() => Promise<void>>(async () => undefined)
   // Quien espera el primer ciclo con una clave recién guardada (ver `connect`).
@@ -164,13 +169,27 @@ export function useSync(enabled: boolean) {
         }
         const config = await cloud.encryption()
         if (!alive) return
+        let key: CryptoKey | undefined
+        if (config) {
+          const current = secret.current
+          if (current?.credential === effectKey && current?.salt === config.salt) {
+            key = current.key
+          } else {
+            const saved = await getMeta(
+              'syncEncryption',
+              rememberedEncryption.nullable(),
+              null,
+            ).catch(() => null)
+            if (!alive || epoch.current !== started) return
+            if (saved?.owner === owner && saved.salt === config.salt) key = saved.key
+          }
+        }
         setEncryption(config)
-        if (config && secret.current?.config.salt !== config.salt) {
+        if (config && !key) {
           setStatus('Nube bloqueada')
           finish('locked')
           return
         }
-        const key = config ? secret.current?.key : undefined
         if (!linked) {
           const remote = await cloud.pull()
           const local = (await db.records.toArray()).filter(
@@ -278,12 +297,18 @@ export function useSync(enabled: boolean) {
   async function saveKey(value: string) {
     const key = value.trim()
     if (!key) throw new Error('Escribí la clave de sincronización.')
-    await putMeta('syncKey', key)
+    await db.transaction('rw', db.meta, async () => {
+      if ((await db.meta.get('syncKey'))?.value !== key) await db.meta.delete('syncEncryption')
+      await putMeta('syncKey', key)
+    })
     setIssue('')
     setCredential({ key })
   }
   async function removeKey() {
-    await putMeta('syncKey', null)
+    await db.transaction('rw', db.meta, async () => {
+      await db.meta.delete('syncEncryption')
+      await putMeta('syncKey', null)
+    })
     secret.current = null
     setIssue('')
     setCredential(null)
@@ -471,11 +496,23 @@ export function useSync(enabled: boolean) {
       } else notify(connectionText[outcome])
     })()
   }, [enabled, loaded, credential, linkOpened])
+  async function rememberKey(syncKey: string, config: Encryption, key: CryptoKey) {
+    // IndexedDB guarda la CryptoKey no exportable. La frase solo se usa para derivarla.
+    try {
+      await db.transaction('rw', db.meta, async () => {
+        if ((await db.meta.get('syncKey'))?.value !== syncKey) return
+        await putMeta('syncEncryption', { owner, salt: config.salt, key })
+      })
+    } catch {
+      notify('La nube se desbloqueó, pero este navegador no pudo recordar el acceso.')
+    }
+    secret.current = { credential: syncKey, salt: config.salt, key }
+  }
   async function changeEncryption(phrase: string) {
-    if (!api || !enabled) return
+    if (!api || !credential || !enabled) return
     if (encryption) {
       const key = await unlockEncryption(phrase, encryption)
-      secret.current = { config: encryption, key }
+      await rememberKey(credential.key, encryption, key)
       await syncNow()
       return
     }
@@ -498,7 +535,7 @@ export function useSync(enabled: boolean) {
         key,
       )
       await api.enable(config, changes)
-      secret.current = { config, key }
+      await rememberKey(credential.key, config, key)
       setEncryption(config)
     } finally {
       busy.current = false
@@ -636,8 +673,8 @@ export function SyncPanel({ sync }: { sync: SyncState }) {
               }}
             >
               <p className="muted">
-                Vas a necesitar la frase en cada sesión. Si la perdés, los registros cifrados de la
-                nube no se pueden recuperar.
+                Horarios recuerda el desbloqueo en este dispositivo. Guardá la frase para vincular
+                otro dispositivo o volver a conectar si borrás los datos del navegador.
               </p>
               <label>
                 Frase de paso

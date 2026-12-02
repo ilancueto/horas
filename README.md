@@ -41,7 +41,7 @@ Los feriados de 2026 incluyen los días turísticos publicados para ese año. Pa
 ## Licencias, saldos y calculadora de extras
 
 - **Licencias**: en **Más → Licencias** cargás licencias por enfermedad, por mudanza u otras, con su rango de fechas. Se ven en el calendario, en el resumen anual y en el resumen para RRHH, cada una con su color.
-- **Saldos**: la pestaña muestra los francos compensatorios disponibles (ganados con cada 8 h acumuladas al 100%, menos los tomados) y los días de vacaciones del año. Desde **Cargar saldo inicial** podés partir de los francos y las horas al 100% que ya tenías antes de usar la app. El saldo inicial se sincroniza con las reglas de cálculo.
+- **Saldos** muestra las horas y los francos compensatorios disponibles, además de las vacaciones del año. En **Cargar saldo inicial** ingresá las horas decimales y la fecha del saldo. Desde esa fecha inclusive, se suman las horas al 100% y se descuentan 8 h por cada franco tomado. El saldo inicial se sincroniza con las reglas de cálculo.
 - **Calculadora de extras**: en **Más → Calculadora de extras** elegís un período y ves cuánto suman las horas al 50% y al 100% con tu valor hora. Es una estimación con las horas decimales del período.
 - El contador del período y el resumen anual muestran solo horas extra. El resumen para RRHH y los archivos exportados siguen mostrando las horas normales.
 - El valor hora queda solo en el dispositivo: no entra en las exportaciones ni en la sincronización, salvo que lo incluyas a propósito en el backup JSON.
@@ -60,7 +60,7 @@ La sincronización es opcional. Sin configurar nada, la app queda en **Solo loca
    - Ojo: aunque la app borra el enlace de la barra, puede quedar en el historial del navegador (la visita ya se registró al abrirlo) y en el historial del portapapeles si lo copiaste. Borralo a mano: en Chrome, **Historial** (Ctrl+H), buscá la dirección de Horas y eliminá esa entrada; en el celular, lo mismo desde **Historial** del navegador. En Windows, el historial del portapapeles se abre con Win+V (**Borrar todo** o el menú `…` de esa entrada); en el celular, revisá el portapapeles del teclado.
    - Si compartiste el enlace o la clave por error, cambiá la clave del Worker con `npx wrangler secret put SYNC_KEY --config worker/wrangler.toml` y volvé a conectar cada dispositivo con la clave nueva (**Quitar clave** y **Guardar y conectar**, o un enlace nuevo).
 4. Si dos dispositivos ya tienen datos, el segundo que se conecta ofrece **Fusionar datos** para no perder ni duplicar nada.
-5. Opcionalmente, activá el cifrado con una frase desde **Más → Sincronización**. Necesitás esa frase al abrir una nueva sesión. Los registros ya subidos se cifran al activar la opción. Guardá la frase en un lugar seguro: sin ella no se pueden recuperar los registros cifrados de la nube.
+5. Opcionalmente, activá el cifrado con una frase desde **Más → Sincronización**. Los registros ya subidos se cifran al activar la opción. Horarios recuerda el desbloqueo en el navegador. Guardá la frase para vincular otro dispositivo o volver a conectar después de quitar la clave de sincronización o borrar los datos del sitio.
 
 No hay tiempo real: la app consulta la nube cada 45 segundos, cuando cambian los datos y cuando vuelve la conexión.
 

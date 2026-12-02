@@ -7,6 +7,9 @@ const duration = z.number().int().min(0).max(1440)
 const compSince = day.nullable()
 const compOpeningDays = z.number().int().min(0).max(999)
 const compOpeningMinutes = z.number().int().min(0).max(479)
+export const compOpeningCentihours = z.number().int().min(0).max(799_999).nullable()
+// Horario de verano: modo por fechas (por defecto), siempre verano o siempre normal.
+export const scheduleModes = ['dates', 'summer', 'normal'] as const
 export const settingsSchema = z.object({
   start: minute,
   end: minute,
@@ -26,6 +29,14 @@ export const settingsSchema = z.object({
   compSince: compSince.default(null),
   compOpeningDays: compOpeningDays.default(0),
   compOpeningMinutes: compOpeningMinutes.default(0),
+  compOpeningCentihours: compOpeningCentihours.default(null),
+  // `start` y `end` son la franja de horas normales del horario normal (07:45 a 16:45).
+  // Los datos guardados antes del verano no traen estos campos y toman estos valores.
+  scheduleMode: z.enum(scheduleModes).default('dates'),
+  summerFrom: day.default('2026-12-02'),
+  summerTo: day.nullable().default(null),
+  summerStart: minute.default(420),
+  summerEnd: minute.default(960),
 })
 export const defaults: Settings = {
   start: 465,
@@ -46,6 +57,12 @@ export const defaults: Settings = {
   compSince: null,
   compOpeningDays: 0,
   compOpeningMinutes: 0,
+  compOpeningCentihours: null,
+  scheduleMode: 'dates',
+  summerFrom: '2026-12-02',
+  summerTo: null,
+  summerStart: 420,
+  summerEnd: 960,
 }
 export type Settings = z.infer<typeof settingsSchema>
 export const rulesId = '30000000-0000-4000-8000-000000000001'
@@ -67,10 +84,33 @@ export const rulesSchema = settingsSchema
     compSince: compSince.optional(),
     compOpeningDays: compOpeningDays.optional(),
     compOpeningMinutes: compOpeningMinutes.optional(),
+    compOpeningCentihours: compOpeningCentihours.optional(),
+    // Opcionales por lo mismo: una versión vieja no los trae y no debe pisar los locales.
+    scheduleMode: z.enum(scheduleModes).optional(),
+    summerFrom: day.optional(),
+    summerTo: day.nullable().optional(),
+    summerStart: minute.optional(),
+    summerEnd: minute.optional(),
   })
 export const rulesRecordSchema = rulesSchema
   .extend({ id })
-  .refine((rules) => rules.start < rules.end)
+  .refine(
+    (rules) =>
+      rules.start < rules.end &&
+      (rules.summerStart === undefined ||
+        rules.summerEnd === undefined ||
+        rules.summerStart < rules.summerEnd) &&
+      (!rules.summerFrom || !rules.summerTo || rules.summerTo >= rules.summerFrom),
+  )
+/** Motivo por el que unos ajustes completos no se pueden guardar, o null si están bien. */
+export function settingsProblem(s: Settings) {
+  if (s.start >= s.end) return 'La salida habitual tiene que ser posterior a la entrada.'
+  if (s.summerStart >= s.summerEnd)
+    return 'La salida del horario de verano tiene que ser posterior a la entrada.'
+  if (s.summerTo !== null && s.summerTo < s.summerFrom)
+    return 'El verano no puede terminar antes de empezar. Revisá las fechas.'
+  return null
+}
 export type RulesRecord = z.infer<typeof rulesRecordSchema>
 export const periodSchema = z
   .object({

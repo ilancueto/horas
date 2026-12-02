@@ -9,12 +9,11 @@ import {
   type Period,
   type Settings,
 } from './model'
+import { clasificarJornada } from './schedule'
 
 export const zero = { normal: 0, extra: 0, double: 0, total: 0 }
 export const isHoliday = (holiday: Holiday | undefined, settings: Settings) =>
   Boolean(holiday && (holiday.kind === 'feriado' || settings.nonWorking))
-const overlap = (from: number, to: number, a: number, b: number) =>
-  Math.max(0, Math.min(to, b) - Math.max(from, a))
 
 export function calculate(
   entry: Entry | undefined,
@@ -23,26 +22,21 @@ export function calculate(
 ) {
   if (!entry || entry.start === null || entry.end === null) return { ...zero }
   const { start, end, date, breakMinutes } = entry
-  const overnight = end <= start
+  // No hay turnos nocturnos: una salida igual o anterior a la entrada no suma horas.
+  if (end <= start) return { ...zero }
   const result = { ...zero }
   function segment(day: string, from: number, to: number) {
-    const dow = weekday(day)
-    const length = to - from
-    if (dow === 0 || isHoliday(holidays.get(day), settings)) result.double += length
-    else if (dow === 6) {
-      const first = overlap(from, to, 0, settings.saturday)
-      result.extra += first
-      result.double += length - first
-    } else {
-      const early = overlap(from, to, 0, settings.start)
-      const normal = overlap(from, to, settings.start, settings.end)
+    // Los feriados se resuelven acá; el resto lo clasifica la función pura según el horario
+    // que rige en la fecha del tramo.
+    if (weekday(day) === 0 || isHoliday(holidays.get(day), settings)) result.double += to - from
+    else {
+      const { normal, r50, r100 } = clasificarJornada(day, from, to, settings)
       result.normal += normal
-      result.extra += length - early - normal
-      result[settings.early] += early
+      result.extra += r50
+      result.double += r100
     }
   }
-  segment(date, start, overnight ? 1440 : end)
-  if (overnight && end) segment(addDays(date, 1), 0, end)
+  segment(date, start, end)
   let remaining = breakMinutes
   const dayOfWeek = weekday(date)
   const dayType =
@@ -65,26 +59,18 @@ export function calculate(
   return result
 }
 
-export function entryWarnings(entry: Entry, period: Period, entries: Entry[]) {
+export function entryWarnings(entry: Entry, period: Period) {
   const warnings: string[] = []
   if (entry.date < period.from || entry.date > period.to)
     warnings.push('La fecha queda fuera del período.')
   if (entry.start === null || entry.end === null) return warnings
-  const length = entry.end - entry.start + (entry.end <= entry.start ? 1440 : 0)
+  if (entry.end <= entry.start) {
+    warnings.push('La salida tiene que ser posterior a la entrada.')
+    return warnings
+  }
+  const length = entry.end - entry.start
   if (length > 960) warnings.push('La jornada supera las 16 horas. Revisá el horario.')
   if (entry.breakMinutes > length) warnings.push('El descanso supera la duración de la jornada.')
-  if (entry.end <= entry.start && (entry.start < 18 * 60 || entry.end > 12 * 60))
-    warnings.push('La salida es anterior a la entrada. Revisá si corresponde al día siguiente.')
-  const prev = entries.find((e) => e.date === addDays(entry.date, -1))
-  const next = entries.find((e) => e.date === addDays(entry.date, 1))
-  if (
-    (prev?.start != null &&
-      prev.end !== null &&
-      prev.end <= prev.start &&
-      prev.end > entry.start) ||
-    (next?.start != null && entry.end <= entry.start && entry.end > next.start)
-  )
-    warnings.push('El turno se superpone con otra jornada.')
   return warnings
 }
 
@@ -196,8 +182,18 @@ export const overlapsLeave = (leaves: Ledger['leaves'], range: Ledger['leaves'][
   leaves.some((l) => l.id !== range.id && l.from <= range.to && l.to >= range.from)
 
 export const compMinutes = 480
+const secondsPerCentihour = 36
+const compSeconds = compMinutes * 60
+export function compOpeningSeconds(settings: Settings) {
+  return settings.compOpeningCentihours === null
+    ? (settings.compOpeningDays * compMinutes + settings.compOpeningMinutes) * 60
+    : settings.compOpeningCentihours * secondsPerCentihour
+}
 export type CompBalance = {
   opening: number
+  openingMinutes: number
+  creditedMinutes: number
+  balanceMinutes: number
   accumulated: number
   earned: number
   remainder: number
@@ -207,32 +203,41 @@ export type CompBalance = {
   earnedDates: string[]
 }
 export function compBalance(ledger: Ledger, settings: Settings, now: string): CompBalance {
-  const { compSince, compOpeningDays, compOpeningMinutes } = settings
-  const after = (date: string) => compSince === null || date > compSince
+  const { compSince, compOpeningCentihours } = settings
+  const counts = (date: string) =>
+    date <= now &&
+    (compSince === null ||
+      date > compSince ||
+      (date === compSince && compOpeningCentihours !== null))
   const holidays = holidayMap(ledger)
   const entries = ledger.entries
-    .filter((entry) => after(entry.date) && entry.date <= now)
+    .filter((entry) => counts(entry.date))
     .sort((a, b) => a.date.localeCompare(b.date))
-  let accumulated = compOpeningMinutes
+  const openingSeconds = compOpeningSeconds(settings)
+  const opening = Math.floor(openingSeconds / compSeconds)
+  const openingRemainder = openingSeconds % compSeconds
+  let accumulated = openingRemainder
   const earnedDates: string[] = []
   for (const entry of entries) {
-    const before = Math.floor(accumulated / compMinutes)
-    accumulated += calculate(entry, settings, holidays).double
-    for (let k = before; k < Math.floor(accumulated / compMinutes); k++)
+    const before = Math.floor(accumulated / compSeconds)
+    accumulated += calculate(entry, settings, holidays).double * 60
+    for (let k = before; k < Math.floor(accumulated / compSeconds); k++)
       earnedDates.push(entry.date)
   }
-  const remainder = accumulated % compMinutes
-  const taken = ledger.comps.filter(
-    (comp) => comp.taken !== null && comp.taken <= now && after(comp.taken),
-  ).length
+  const remainder = accumulated % compSeconds
+  const taken = ledger.comps.filter((comp) => comp.taken !== null && counts(comp.taken)).length
+  const creditedSeconds = accumulated - openingRemainder
   return {
-    opening: compOpeningDays,
-    accumulated,
+    opening,
+    openingMinutes: openingSeconds / 60,
+    creditedMinutes: creditedSeconds / 60,
+    balanceMinutes: (openingSeconds + creditedSeconds - taken * compSeconds) / 60,
+    accumulated: accumulated / 60,
     earned: earnedDates.length,
-    remainder,
-    missing: compMinutes - remainder,
+    remainder: remainder / 60,
+    missing: (compSeconds - remainder) / 60,
     taken,
-    available: compOpeningDays + earnedDates.length - taken,
+    available: opening + earnedDates.length - taken,
     earnedDates,
   }
 }
