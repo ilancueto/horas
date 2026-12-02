@@ -291,6 +291,9 @@ test('muestra saldos de francos y vacaciones', async ({ page }) => {
   await nav(page, 'Más').click()
   await page.getByRole('button', { name: 'Ajustes', exact: true }).click()
   const opening = page.getByLabel('Saldo inicial (horas decimales)')
+  // Es una carga única: viene plegado.
+  await expect(opening).toBeHidden()
+  await page.getByText('Saldo inicial de compensatorios').click()
   await opening.fill('25:51')
   await page.getByRole('button', { name: 'Guardar ajustes' }).click()
   await expect(page.getByText('Ingresá las horas con hasta dos decimales.')).toBeVisible()
@@ -312,13 +315,16 @@ test('muestra saldos de francos y vacaciones', async ({ page }) => {
   await nav(page, 'Saldos').click()
   await expect(comps).toContainText('3 francos disponibles')
   await expect(comps).toContainText('Saldo actual 27,51 h')
+  await expect(comps).toContainText('faltan 4,49 h')
+  await expect(comps.locator('dl')).toBeHidden()
+  await comps.getByRole('tab', { name: 'Detalle' }).click()
   await expect(
     comps.locator('dl > div').filter({ hasText: 'Saldo inicial' }).locator('dd'),
   ).toHaveText('25,51 h')
   await expect(comps.locator('dl > div').filter({ hasText: 'Ganadas' }).locator('dd')).toHaveText(
     '+2 h',
   )
-  await expect(comps).toContainText('faltan 4,49 h')
+  await comps.getByRole('tab', { name: 'Resumen' }).click()
   await expect(
     page.getByRole('progressbar', { name: 'Progreso hacia el próximo franco' }),
   ).toHaveAttribute('value', '210.6')
@@ -330,6 +336,7 @@ test('muestra saldos de francos y vacaciones', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(comps).toContainText('2 francos disponibles')
   await expect(comps).toContainText('Saldo actual 19,51 h')
+  await comps.getByRole('tab', { name: 'Detalle' }).click()
   await expect(comps.locator('dl > div').filter({ hasText: 'Tomadas' }).locator('dd')).toHaveText(
     '−8 h',
   )
@@ -338,12 +345,14 @@ test('muestra saldos de francos y vacaciones', async ({ page }) => {
   await expect(leaves).toContainText('14 días disponibles')
   await expect(leaves).toContainText('0 días tomados')
   await page.getByRole('button', { name: 'Ajustar saldo inicial' }).click()
+  await expect(opening).toBeVisible()
   await expect(opening).toHaveValue('25,51')
   await close(page)
   await nav(page, 'Más').click()
   await page.getByRole('button', { name: 'Compensatorio', exact: true }).click()
   await page.getByRole('button', { name: 'Ver saldo' }).click()
   await expect(page.getByRole('heading', { name: 'Saldos', level: 1 })).toBeVisible()
+  await comps.getByRole('tab', { name: 'Detalle' }).click()
   await page.getByRole('button', { name: 'Ajustar saldo inicial' }).click()
   await opening.fill('0')
   await page.getByRole('button', { name: 'Guardar ajustes' }).click()

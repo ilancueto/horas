@@ -2160,3 +2160,82 @@ input[type='checkbox']:checked::after {
     flex-wrap: wrap;
   }
 }
+
+/* Francos: pestañas Resumen y Detalle */
+.balance-tabs {
+  display: inline-flex;
+  gap: 4px;
+  width: fit-content;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--week);
+}
+.balance-tabs button {
+  min-height: 36px;
+  padding: 0.25rem 1rem;
+  border-color: transparent;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 0.85rem;
+}
+.balance-tabs button[aria-selected='true'] {
+  background: var(--band);
+  color: var(--on-band);
+}
+.balance-card [role='tabpanel'][hidden] {
+  display: none;
+}
+
+/* Ajustes: bloque plegado para lo que se carga una sola vez */
+.settings-fold {
+  margin-top: 30px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--surface);
+  overflow: hidden;
+}
+.settings-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.settings-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.settings-fold .settings-icon {
+  width: 36px;
+  height: 36px;
+}
+.fold-text {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.92rem;
+}
+.fold-chevron {
+  flex: none;
+  transition: transform 0.15s;
+}
+.settings-fold[open] .fold-chevron {
+  transform: rotate(180deg);
+}
+.settings-fold > .settings-block,
+.settings-fold > .settings-group {
+  border-top: 1px solid var(--line);
+}
+.settings-fold .settings-group {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fold-chevron {
+    transition: none;
+  }
+}
