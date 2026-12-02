@@ -10,6 +10,7 @@ export function Dialog({
   children,
   busy = false,
   fitKeyboard = false,
+  className = '',
 }: {
   title: string
   close: () => void
@@ -17,6 +18,7 @@ export function Dialog({
   /** Mientras está ocupado, no se puede cerrar (ni con Escape). */
   busy?: boolean
   fitKeyboard?: boolean
+  className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -71,7 +73,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="dialog"
+      className={className ? 'dialog ' + className : 'dialog'}
       onCancel={(event) => {
         event.preventDefault()
         if (!busy) close()

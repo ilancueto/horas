@@ -1,5 +1,19 @@
-import { useEffect, useState } from 'react'
-import { Clock3, Cloud, FileSpreadsheet, Plus, ShieldCheck, Timer } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import {
+  Bell,
+  CalendarDays,
+  Clock3,
+  Cloud,
+  FileSpreadsheet,
+  Lock as LockIcon,
+  Palette,
+  Plus,
+  Scale,
+  ShieldCheck,
+  Sun,
+  Timer,
+  Trash2,
+} from 'lucide-react'
 import { clock, clockInput, decimal, number } from '../domain/dates'
 import { compMinutes, compOpeningSeconds, decimalTotals, type DayRow } from '../domain/hours'
 import { etiquetaHorario, horarioVigente } from '../domain/schedule'
@@ -32,6 +46,73 @@ import { ConnectCloud, connectionText, type SyncState } from './Sync'
 import { TimeField } from './Day'
 
 const hundredthsPerComp = (compMinutes * 100) / 60
+const sections = [
+  ['ajustes-jornada', 'Jornada'],
+  ['ajustes-periodo', 'Período'],
+  ['saldo-inicial', 'Francos'],
+  ['ajustes-avisos', 'Avisos'],
+  ['ajustes-pantalla', 'Pantalla'],
+  ['ajustes-privacidad', 'Privacidad'],
+] as const
+
+function Section({
+  id,
+  icon,
+  title,
+  hint,
+  children,
+}: {
+  id: string
+  icon: ReactNode
+  title: string
+  hint?: string
+  children: ReactNode
+}) {
+  return (
+    <section className="settings-section" id={id} aria-labelledby={id + '-titulo'}>
+      <header>
+        <span className="settings-icon" aria-hidden="true">
+          {icon}
+        </span>
+        <div>
+          <h3 id={id + '-titulo'}>{title}</h3>
+          {hint && <small>{hint}</small>}
+        </div>
+      </header>
+      {children}
+    </section>
+  )
+}
+function Group({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <div className="settings-block">
+      {title && <h4>{title}</h4>}
+      <div className="settings-group">{children}</div>
+    </div>
+  )
+}
+/** Una fila de ajuste: el texto a la izquierda y el control a la derecha. */
+function Row({
+  label,
+  hint,
+  wide,
+  children,
+}: {
+  label: string
+  hint?: string
+  wide?: boolean
+  children: ReactNode
+}) {
+  return (
+    <label className={wide ? 'row wide' : 'row'}>
+      <span className="row-text">
+        <span>{label}</span>
+        {hint && <small>{hint}</small>}
+      </span>
+      <span className="row-control">{children}</span>
+    </label>
+  )
+}
 
 function ScheduleFields({
   draft,
@@ -297,7 +378,7 @@ export function Preferences({
   const patch = (p: Partial<Settings>) => setDraft((d) => ({ ...d, ...p }))
   const vigente = horarioVigente(draft, today)
   return (
-    <Dialog title="Ajustes" close={() => !busy && close()}>
+    <Dialog title="Ajustes" className="dialog-settings" close={() => !busy && close()}>
       {wipe ? (
         <div className="stack">
           <p>
@@ -361,7 +442,7 @@ export function Preferences({
         </div>
       ) : (
         <form
-          className="stack"
+          className="stack settings-form"
           onSubmit={async (e) => {
             e.preventDefault()
             if (e.currentTarget.querySelector('[aria-invalid=true]')) return
@@ -421,240 +502,317 @@ export function Preferences({
             }
           }}
         >
-          <h3>Horario y reglas</h3>
-          <ScheduleFields draft={draft} patch={patch} />
-          <div className="form-grid">
-            <label>
-              Límite del sábado
-              <TimeField
-                value={draft.saturday}
-                label="Límite del sábado"
-                save={(saturday) => saturday !== null && patch({ saturday })}
-              />
-            </label>
-          </div>
-          <h4>Horario de verano</h4>
-          <p role="status">
-            <strong>{etiquetaHorario(vigente.verano)}</strong> rige hoy ({clockInput(vigente.ini)} a{' '}
-            {clockInput(vigente.fin)}).
-          </p>
-          <div className="form-grid">
-            <label>
-              Horario
-              <select
-                value={draft.scheduleMode}
-                onChange={(e) =>
-                  patch({ scheduleMode: e.target.value as Settings['scheduleMode'] })
-                }
+          <nav className="settings-nav" aria-label="Secciones de ajustes">
+            {sections.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => document.getElementById(id)?.scrollIntoView({ block: 'start' })}
               >
-                <option value="dates">Según las fechas de verano</option>
-                <option value="summer">Siempre verano</option>
-                <option value="normal">Siempre normal</option>
-              </select>
-            </label>
-            <label>
-              Verano desde
-              <input
-                type="date"
-                required
-                aria-label="Verano desde"
-                value={draft.summerFrom}
-                onChange={(e) => patch({ summerFrom: e.target.value || defaults.summerFrom })}
-              />
-            </label>
-            <label>
-              Verano hasta
-              <input
-                type="date"
-                aria-label="Verano hasta"
-                value={draft.summerTo ?? ''}
-                onChange={(e) => patch({ summerTo: e.target.value || null })}
-              />
-            </label>
-            <label>
-              Entrada de verano
-              <TimeField
-                value={draft.summerStart}
-                label="Entrada de verano"
-                save={(summerStart) => patch({ summerStart: summerStart ?? defaults.summerStart })}
-              />
-            </label>
-            <label>
-              Salida de verano
-              <TimeField
-                value={draft.summerEnd}
-                label="Salida de verano"
-                save={(summerEnd) => patch({ summerEnd: summerEnd ?? defaults.summerEnd })}
-              />
-            </label>
+                {label}
+              </button>
+            ))}
+          </nav>
+          <div className="settings-now" role="status">
+            <Sun size={18} aria-hidden="true" />
+            <span>
+              <strong>{etiquetaHorario(vigente.verano)}</strong> rige hoy, de{' '}
+              {clockInput(vigente.ini)} a {clockInput(vigente.fin)}.
+            </span>
           </div>
-          <small>
-            Dejá "hasta" vacío si todavía no sabés cuándo termina. El último día cuenta como verano.
-            Las horas normales fuera de verano son la entrada y la salida habituales de arriba.
-          </small>
-          <h4 id="saldo-inicial">Saldo inicial de compensatorios</h4>
-          <small>
-            Cada 8 horas al 100% equivalen a un franco. Para un saldo nuevo, se cuentan las jornadas
-            y los francos tomados desde la fecha indicada, inclusive.
-          </small>
-          <div className="form-grid">
-            <label>
-              Fecha del saldo inicial
-              <input
-                type="date"
-                aria-label="Fecha del saldo inicial"
-                value={draft.compSince ?? ''}
-                onChange={(e) => patch({ compSince: e.target.value || null })}
-              />
-            </label>
-            <label>
-              Saldo inicial (horas decimales)
-              <input
-                type="text"
-                inputMode="decimal"
-                placeholder="25,51"
-                value={openingValue}
-                onChange={(e) => setOpeningInput(e.target.value)}
-              />
-            </label>
-          </div>
-          {parsedOpening.success && parsedOpening.data !== null && trimmedOpening && (
-            <small>
-              {Math.floor(parsedOpening.data / hundredthsPerComp)} francos completos ·{' '}
-              {number((parsedOpening.data % hundredthsPerComp) / 100)} h restantes
-            </small>
-          )}
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={draft.nonWorking}
-              onChange={(e) => patch({ nonWorking: e.target.checked })}
-            />{' '}
-            Días no laborables y puentes al 100%
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={draft.lockClosed}
-              onChange={(e) => patch({ lockClosed: e.target.checked })}
-            />{' '}
-            Bloquear edición al enviar o pagar
-          </label>
-          <div className="form-grid">
-            <label>
-              Tema
-              <select
-                value={draft.theme}
-                onChange={(e) => patch({ theme: e.target.value as Settings['theme'] })}
+          <Section id="ajustes-jornada" icon={<Sun size={20} />} title="Jornada">
+            <Group title="Horario de verano">
+              <Row label="Horario" wide>
+                <select
+                  value={draft.scheduleMode}
+                  onChange={(e) =>
+                    patch({ scheduleMode: e.target.value as Settings['scheduleMode'] })
+                  }
+                >
+                  <option value="dates">Según las fechas de verano</option>
+                  <option value="summer">Siempre verano</option>
+                  <option value="normal">Siempre normal</option>
+                </select>
+              </Row>
+              <Row label="Verano desde" wide>
+                <input
+                  type="date"
+                  required
+                  aria-label="Verano desde"
+                  value={draft.summerFrom}
+                  onChange={(e) => patch({ summerFrom: e.target.value || defaults.summerFrom })}
+                />
+              </Row>
+              <Row label="Verano hasta" hint="Dejalo vacío si todavía no hay fecha de fin." wide>
+                <input
+                  type="date"
+                  aria-label="Verano hasta"
+                  value={draft.summerTo ?? ''}
+                  onChange={(e) => patch({ summerTo: e.target.value || null })}
+                />
+              </Row>
+              <Row label="Entrada de verano">
+                <TimeField
+                  value={draft.summerStart}
+                  label="Entrada de verano"
+                  save={(summerStart) =>
+                    patch({ summerStart: summerStart ?? defaults.summerStart })
+                  }
+                />
+              </Row>
+              <Row label="Salida de verano">
+                <TimeField
+                  value={draft.summerEnd}
+                  label="Salida de verano"
+                  save={(summerEnd) => patch({ summerEnd: summerEnd ?? defaults.summerEnd })}
+                />
+              </Row>
+              <small className="settings-note">
+                El último día del verano todavía cuenta como verano.
+              </small>
+            </Group>
+            <Group title="Horario normal">
+              <Row label="Entrada habitual">
+                <TimeField
+                  value={draft.start}
+                  label="Entrada habitual"
+                  save={(start) => patch({ start: start ?? defaults.start })}
+                />
+              </Row>
+              <Row label="Salida habitual">
+                <TimeField
+                  value={draft.end}
+                  label="Salida habitual"
+                  save={(end) => patch({ end: end ?? defaults.end })}
+                />
+              </Row>
+              <Row label="Descanso habitual (min)">
+                <input
+                  type="number"
+                  min={0}
+                  max={1440}
+                  required
+                  value={draft.breakMinutes}
+                  onChange={(e) => patch({ breakMinutes: e.target.valueAsNumber || 0 })}
+                />
+              </Row>
+              <Row label="Límite del sábado" hint="Hasta esa hora al 50%, después al 100%.">
+                <TimeField
+                  value={draft.saturday}
+                  label="Límite del sábado"
+                  save={(saturday) => saturday !== null && patch({ saturday })}
+                />
+              </Row>
+            </Group>
+          </Section>
+          <Section
+            id="ajustes-periodo"
+            icon={<CalendarDays size={20} />}
+            title="Período"
+            hint="Cierre, vacaciones y días especiales."
+          >
+            <Group>
+              <Row label="Día típico de cierre">
+                <input
+                  type="number"
+                  min={1}
+                  max={28}
+                  required
+                  value={draft.closing}
+                  onChange={(e) => patch({ closing: e.target.valueAsNumber || 0 })}
+                />
+              </Row>
+              <Row label="Vacaciones anuales (días)">
+                <input
+                  type="number"
+                  min={0}
+                  max={366}
+                  required
+                  value={draft.annualLeave}
+                  onChange={(e) => patch({ annualLeave: e.target.valueAsNumber || 0 })}
+                />
+              </Row>
+              <Row label="Días no laborables y puentes al 100%">
+                <input
+                  type="checkbox"
+                  checked={draft.nonWorking}
+                  onChange={(e) => patch({ nonWorking: e.target.checked })}
+                />
+              </Row>
+              <Row label="Bloquear edición al enviar o pagar">
+                <input
+                  type="checkbox"
+                  checked={draft.lockClosed}
+                  onChange={(e) => patch({ lockClosed: e.target.checked })}
+                />
+              </Row>
+            </Group>
+          </Section>
+          <Section
+            id="saldo-inicial"
+            icon={<Scale size={20} />}
+            title="Saldo inicial de compensatorios"
+            hint="Cada 8 horas al 100% equivalen a un franco. Se cuentan las jornadas y los francos tomados desde la fecha indicada, inclusive."
+          >
+            <Group>
+              <Row label="Fecha del saldo inicial" wide>
+                <input
+                  type="date"
+                  aria-label="Fecha del saldo inicial"
+                  value={draft.compSince ?? ''}
+                  onChange={(e) => patch({ compSince: e.target.value || null })}
+                />
+              </Row>
+              <Row label="Saldo inicial (horas decimales)">
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="25,51"
+                  value={openingValue}
+                  onChange={(e) => setOpeningInput(e.target.value)}
+                />
+              </Row>
+              {parsedOpening.success && parsedOpening.data !== null && trimmedOpening && (
+                <small className="settings-note">
+                  {Math.floor(parsedOpening.data / hundredthsPerComp)} francos completos ·{' '}
+                  {number((parsedOpening.data % hundredthsPerComp) / 100)} h restantes
+                </small>
+              )}
+            </Group>
+          </Section>
+          <Section
+            id="ajustes-avisos"
+            icon={<Bell size={20} />}
+            title="Avisos"
+            hint="Se comprueban mientras Horas está abierta."
+          >
+            <Group>
+              <Row label="Recordatorio diario de carga">
+                <input
+                  type="checkbox"
+                  checked={draft.dailyReminder}
+                  onChange={(e) => patch({ dailyReminder: e.target.checked })}
+                />
+              </Row>
+              {draft.dailyReminder && (
+                <Row label="Hora del recordatorio">
+                  <TimeField
+                    value={draft.reminderTime}
+                    label="Hora del recordatorio"
+                    save={(reminderTime) => reminderTime !== null && patch({ reminderTime })}
+                  />
+                </Row>
+              )}
+              <Row
+                label="Días de aviso antes del cierre"
+                hint="0 lo desactiva. La tarjeta de cierre aparece en el período."
               >
-                <option value="auto">Automático</option>
-                <option value="light">Claro</option>
-                <option value="dark">Oscuro</option>
-              </select>
-            </label>
-            <label>
-              Formato de horas
-              <select
-                value={draft.format}
-                onChange={(e) => patch({ format: e.target.value as Settings['format'] })}
-              >
-                <option value="clock">Horas y minutos</option>
-                <option value="decimal">Decimal</option>
-                <option value="both">Ambos</option>
-              </select>
-            </label>
-          </div>
-          <h3>Privacidad</h3>
-          <label>
-            {pin ? 'Cambiar PIN (4 a 8 dígitos)' : 'Activar PIN (4 a 8 dígitos)'}
-            <input
-              type="password"
-              inputMode="numeric"
-              autoComplete="new-password"
-              pattern="[0-9]{4,8}"
-              disabled={clearPin}
-              value={pinValue}
-              onChange={(e) => setPinValue(e.target.value)}
-            />
-          </label>
-          {pin && (
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={clearPin}
-                onChange={(e) => setClearPin(e.target.checked)}
-              />{' '}
-              Quitar PIN
-            </label>
-          )}
-          <small>El PIN limita el acceso desde esta pantalla en este dispositivo.</small>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={enabled}
-              onChange={(e) => setEnabled(e.target.checked)}
-            />{' '}
-            Valor hora para calcular extras
-          </label>
-          {enabled && (
-            <label>
-              Valor hora (ARS)
-              <input
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.01"
-                required
-                value={rate}
-                onChange={(e) => setRate(e.target.value)}
-              />
-            </label>
-          )}
-          <h3>Recordatorios</h3>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={draft.dailyReminder}
-              onChange={(e) => patch({ dailyReminder: e.target.checked })}
-            />{' '}
-            Recordatorio diario de carga
-          </label>
-          {draft.dailyReminder && (
-            <label>
-              Hora del recordatorio
-              <TimeField
-                value={draft.reminderTime}
-                label="Hora del recordatorio"
-                save={(reminderTime) => reminderTime !== null && patch({ reminderTime })}
-              />
-            </label>
-          )}
-          <label>
-            Días de aviso antes del cierre (0 desactiva)
-            <input
-              type="number"
-              min={0}
-              max={14}
-              required
-              value={draft.closingReminder}
-              onChange={(e) => patch({ closingReminder: e.target.valueAsNumber || 0 })}
-            />
-          </label>
-          <small>
-            Los avisos se comprueban mientras Horas está abierta. La tarjeta de cierre aparece en el
-            período.
-          </small>
-          {error && (
-            <p className="warning" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="actions">
+                <input
+                  type="number"
+                  min={0}
+                  max={14}
+                  required
+                  value={draft.closingReminder}
+                  onChange={(e) => patch({ closingReminder: e.target.valueAsNumber || 0 })}
+                />
+              </Row>
+            </Group>
+          </Section>
+          <Section id="ajustes-pantalla" icon={<Palette size={20} />} title="Pantalla">
+            <Group>
+              <Row label="Tema" wide>
+                <select
+                  value={draft.theme}
+                  onChange={(e) => patch({ theme: e.target.value as Settings['theme'] })}
+                >
+                  <option value="auto">Automático</option>
+                  <option value="light">Claro</option>
+                  <option value="dark">Oscuro</option>
+                </select>
+              </Row>
+              <Row label="Formato de horas" wide>
+                <select
+                  value={draft.format}
+                  onChange={(e) => patch({ format: e.target.value as Settings['format'] })}
+                >
+                  <option value="clock">Horas y minutos</option>
+                  <option value="decimal">Decimal</option>
+                  <option value="both">Ambos</option>
+                </select>
+              </Row>
+            </Group>
+          </Section>
+          <Section
+            id="ajustes-privacidad"
+            icon={<LockIcon size={20} />}
+            title="Privacidad"
+            hint="El PIN limita el acceso desde esta pantalla en este dispositivo."
+          >
+            <Group>
+              <Row label={pin ? 'Cambiar PIN (4 a 8 dígitos)' : 'Activar PIN (4 a 8 dígitos)'} wide>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="new-password"
+                  pattern="[0-9]{4,8}"
+                  disabled={clearPin}
+                  value={pinValue}
+                  onChange={(e) => setPinValue(e.target.value)}
+                />
+              </Row>
+              {pin && (
+                <Row label="Quitar PIN">
+                  <input
+                    type="checkbox"
+                    checked={clearPin}
+                    onChange={(e) => setClearPin(e.target.checked)}
+                  />
+                </Row>
+              )}
+              <Row label="Valor hora para calcular extras">
+                <input
+                  type="checkbox"
+                  checked={enabled}
+                  onChange={(e) => setEnabled(e.target.checked)}
+                />
+              </Row>
+              {enabled && (
+                <Row label="Valor hora (ARS)">
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="0.01"
+                    required
+                    value={rate}
+                    onChange={(e) => setRate(e.target.value)}
+                  />
+                </Row>
+              )}
+            </Group>
+          </Section>
+          <Group title="Datos">
+            <div className="row row-danger">
+              <span className="row-text">
+                <span>Borrar todos los datos</span>
+                <small>Antes se descarga un respaldo.</small>
+              </span>
+              <button type="button" onClick={() => setWipe(true)}>
+                <Trash2 size={16} /> Borrar todos los datos
+              </button>
+            </div>
+          </Group>
+          <div className="settings-bar">
+            {error && (
+              <p className="warning" role="alert">
+                {error}
+              </p>
+            )}
             <button className="primary" disabled={busy}>
               Guardar ajustes
             </button>
-            <button type="button" onClick={() => setWipe(true)}>
-              Borrar todos los datos
+            <button type="button" disabled={busy} onClick={close}>
+              Cancelar
             </button>
           </div>
         </form>
