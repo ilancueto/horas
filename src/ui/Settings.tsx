@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import {
   Bell,
   CalendarDays,
+  ChevronDown,
   Clock3,
   Cloud,
   FileSpreadsheet,
@@ -49,7 +50,6 @@ const hundredthsPerComp = (compMinutes * 100) / 60
 const sections = [
   ['ajustes-jornada', 'Jornada'],
   ['ajustes-periodo', 'Período'],
-  ['saldo-inicial', 'Francos'],
   ['ajustes-avisos', 'Avisos'],
   ['ajustes-pantalla', 'Pantalla'],
   ['ajustes-privacidad', 'Privacidad'],
@@ -358,6 +358,8 @@ export function Preferences({
     if (focusComps) document.getElementById('saldo-inicial')?.scrollIntoView({ block: 'start' })
   }, [focusComps])
   const [draft, setDraft] = useState(settings)
+  // El saldo inicial es una carga única: queda plegado salvo que vengan a ajustarlo.
+  const [openingOpen, setOpeningOpen] = useState(Boolean(focusComps))
   const [openingInput, setOpeningInput] = useState<string | null>(null)
   const openingValue =
     openingInput ?? String(decimal(compOpeningSeconds(draft) / 60)).replace('.', ',')
@@ -449,11 +451,13 @@ export function Preferences({
             setError('')
             if (!parsedOpening.success || parsedOpening.data === null) {
               setError('Ingresá las horas con hasta dos decimales. El máximo es 7.999,99 h.')
+              setOpeningOpen(true)
               return
             }
             const opening = parsedOpening.data
             if (opening > 0 && draft.compSince === null) {
               setError('Elegí la fecha del saldo inicial.')
+              setOpeningOpen(true)
               return
             }
             const openingChanged = openingInput !== null || draft.compSince !== settings.compSince
@@ -649,38 +653,6 @@ export function Preferences({
             </Group>
           </Section>
           <Section
-            id="saldo-inicial"
-            icon={<Scale size={20} />}
-            title="Saldo inicial de compensatorios"
-            hint="Cada 8 horas al 100% equivalen a un franco. Se cuentan las jornadas y los francos tomados desde la fecha indicada, inclusive."
-          >
-            <Group>
-              <Row label="Fecha del saldo inicial" wide>
-                <input
-                  type="date"
-                  aria-label="Fecha del saldo inicial"
-                  value={draft.compSince ?? ''}
-                  onChange={(e) => patch({ compSince: e.target.value || null })}
-                />
-              </Row>
-              <Row label="Saldo inicial (horas decimales)">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="25,51"
-                  value={openingValue}
-                  onChange={(e) => setOpeningInput(e.target.value)}
-                />
-              </Row>
-              {parsedOpening.success && parsedOpening.data !== null && trimmedOpening && (
-                <small className="settings-note">
-                  {Math.floor(parsedOpening.data / hundredthsPerComp)} francos completos ·{' '}
-                  {number((parsedOpening.data % hundredthsPerComp) / 100)} h restantes
-                </small>
-              )}
-            </Group>
-          </Section>
-          <Section
             id="ajustes-avisos"
             icon={<Bell size={20} />}
             title="Avisos"
@@ -791,6 +763,52 @@ export function Preferences({
               )}
             </Group>
           </Section>
+          <details
+            className="settings-fold"
+            id="saldo-inicial"
+            open={openingOpen}
+            onToggle={(e) => setOpeningOpen(e.currentTarget.open)}
+          >
+            <summary>
+              <span className="settings-icon" aria-hidden="true">
+                <Scale size={20} />
+              </span>
+              <span className="fold-text">
+                <strong>Saldo inicial de compensatorios</strong>
+                <small>Se carga una sola vez.</small>
+              </span>
+              <ChevronDown className="fold-chevron" size={18} aria-hidden="true" />
+            </summary>
+            <Group>
+              <small className="settings-note">
+                Cada 8 horas al 100% equivalen a un franco. Se cuentan las jornadas y los francos
+                tomados desde la fecha indicada, inclusive.
+              </small>
+              <Row label="Fecha del saldo inicial" wide>
+                <input
+                  type="date"
+                  aria-label="Fecha del saldo inicial"
+                  value={draft.compSince ?? ''}
+                  onChange={(e) => patch({ compSince: e.target.value || null })}
+                />
+              </Row>
+              <Row label="Saldo inicial (horas decimales)">
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="25,51"
+                  value={openingValue}
+                  onChange={(e) => setOpeningInput(e.target.value)}
+                />
+              </Row>
+              {parsedOpening.success && parsedOpening.data !== null && trimmedOpening && (
+                <small className="settings-note">
+                  {Math.floor(parsedOpening.data / hundredthsPerComp)} francos completos ·{' '}
+                  {number((parsedOpening.data % hundredthsPerComp) / 100)} h restantes
+                </small>
+              )}
+            </Group>
+          </details>
           <Group title="Datos">
             <div className="row row-danger">
               <span className="row-text">
