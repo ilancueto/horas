@@ -175,7 +175,7 @@ describe('saldo de francos', () => {
     taken,
   })
   const now = '2026-11-22'
-  it('cuenta francos por cada 8 h al 100% sin saldo inicial', () => {
+  it('cuenta francos por cada 9 h al 100% sin saldo inicial', () => {
     const entries = [
       shift('2026-11-15', 480, 960),
       shift('2026-11-01', 480, 960),
@@ -188,12 +188,12 @@ describe('saldo de francos', () => {
       creditedMinutes: 1550,
       balanceMinutes: 1550,
       accumulated: 1550,
-      earned: 3,
-      remainder: 110,
-      missing: 370,
+      earned: 2,
+      remainder: 470,
+      missing: 70,
       taken: 0,
-      available: 3,
-      earnedDates: ['2026-11-01', '2026-11-08', '2026-11-15'],
+      available: 2,
+      earnedDates: ['2026-11-08', '2026-11-15'],
     })
   })
   it('usa el saldo decimal exacto y cuenta los movimientos desde la fecha inclusive', () => {
@@ -207,10 +207,10 @@ describe('saldo de francos', () => {
     ]
     const comps = [comp('2026-11-08'), comp(compSince), comp('2026-11-29')]
     expect(compBalance({ ...emptyLedger, entries, comps }, settings, now)).toMatchObject({
-      opening: 3,
+      opening: 2,
       openingMinutes: 1530.6,
       creditedMinutes: 120,
-      balanceMinutes: 1170.6,
+      balanceMinutes: 1110.6,
       taken: 1,
       available: 2,
     })
@@ -225,14 +225,14 @@ describe('saldo de francos', () => {
     const entries = [
       shift('2026-11-01', 480, 960),
       shift('2026-11-07', 480, 960),
-      shift('2026-11-08', 480, 540),
+      shift('2026-11-08', 480, 780),
     ]
     const balance = compBalance({ ...emptyLedger, entries }, settings, now)
     expect(balance).toMatchObject({
       opening: 2,
-      accumulated: 480,
+      accumulated: 600,
       earned: 1,
-      remainder: 0,
+      remainder: 60,
       missing: 480,
       available: 3,
       earnedDates: ['2026-11-08'],
@@ -247,7 +247,7 @@ describe('saldo de francos', () => {
     })
   })
   it('resta solo los francos tomados después del saldo inicial y hasta hoy', () => {
-    const settings = { ...rules, compSince: '2026-11-07', compOpeningDays: 2 }
+    const settings = { ...rules, compSince: '2026-11-07', compOpeningDays: 3 }
     const comps = [comp('2026-11-05'), comp('2026-11-20'), comp(null), comp('2026-11-30')]
     expect(compBalance({ ...emptyLedger, comps }, settings, now)).toMatchObject({
       taken: 1,
@@ -268,12 +268,12 @@ describe('saldo de francos', () => {
     expect(compBalance({ ...emptyLedger, entries: [night] }, rules, now).accumulated).toBe(0)
   })
   it('un franco nunca se cuenta dos veces aunque una jornada cruce varios múltiplos', () => {
-    const settings = { ...rules, compOpeningMinutes: 471 }
+    const settings = { ...rules, compOpeningDays: 1, compOpeningMinutes: 231 }
     // El domingo 01/11 de 00:00 a 23:59 son 1439 min al 100%.
     const entries = [shift('2026-11-01', 0, 1439), shift('2026-11-08', 480, 490)]
     const balance = compBalance({ ...emptyLedger, entries }, settings, now)
-    expect(balance.earnedDates).toEqual(['2026-11-01', '2026-11-01', '2026-11-01', '2026-11-08'])
-    expect(balance).toMatchObject({ accumulated: 1920, earned: 4, remainder: 0 })
+    expect(balance.earnedDates).toEqual(['2026-11-01', '2026-11-01', '2026-11-08'])
+    expect(balance).toMatchObject({ accumulated: 1620, earned: 3, remainder: 0 })
   })
   it('puede quedar negativo si se tomaron más francos de los ganados', () => {
     const comps = [comp('2026-11-10')]
@@ -384,6 +384,6 @@ describe('estadísticas anuales', () => {
     const ledger = { ...emptyLedger, entries, comps }
     // el franco del 2026-12-20 es posterior a hoy: todavía no se tomó
     expect(yearStats(ledger, rules, '2026', now)).toMatchObject({ compsEarned: 2, compsTaken: 1 })
-    expect(yearStats(ledger, rules, '2025', now)).toMatchObject({ compsEarned: 1, compsTaken: 1 })
+    expect(yearStats(ledger, rules, '2025', now)).toMatchObject({ compsEarned: 0, compsTaken: 1 })
   })
 })

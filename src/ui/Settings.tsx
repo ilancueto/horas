@@ -16,7 +16,13 @@ import {
   Trash2,
 } from 'lucide-react'
 import { clock, clockInput, decimal, number } from '../domain/dates'
-import { compMinutes, compOpeningSeconds, decimalTotals, type DayRow } from '../domain/hours'
+import {
+  compMinutes,
+  compOpeningSeconds,
+  decimalTotals,
+  legacyCompDayMinutes,
+  type DayRow,
+} from '../domain/hours'
 import { etiquetaHorario, horarioVigente } from '../domain/schedule'
 import { ars, extraPay } from '../domain/pay'
 import {
@@ -462,13 +468,16 @@ export function Preferences({
             }
             const openingChanged = openingInput !== null || draft.compSince !== settings.compSince
             // Conserva un equivalente en minutos para las versiones anteriores de la app.
-            const legacyMinutes = Math.min(Math.round((opening * 60) / 100), 1000 * compMinutes - 1)
+            const legacyMinutes = Math.min(
+              Math.round((opening * 60) / 100),
+              1000 * legacyCompDayMinutes - 1,
+            )
             const next = openingChanged
               ? {
                   ...draft,
                   compOpeningCentihours: draft.compSince ? opening : null,
-                  compOpeningDays: Math.floor(legacyMinutes / compMinutes),
-                  compOpeningMinutes: legacyMinutes % compMinutes,
+                  compOpeningDays: Math.floor(legacyMinutes / legacyCompDayMinutes),
+                  compOpeningMinutes: legacyMinutes % legacyCompDayMinutes,
                 }
               : draft
             if (!settingsSchema.safeParse(next).success) {
@@ -781,7 +790,7 @@ export function Preferences({
             </summary>
             <Group>
               <small className="settings-note">
-                Cada 8 horas al 100% equivalen a un franco. Se cuentan las jornadas y los francos
+                Cada 9 horas al 100% equivalen a un franco. Se cuentan las jornadas y los francos
                 tomados desde la fecha indicada, inclusive.
               </small>
               <Row label="Fecha del saldo inicial" wide>
