@@ -1,7 +1,14 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Clock3, Search, Plus, SlidersHorizontal } from 'lucide-react'
-import { clock, clockInput, daysBetween, fmtDate, monthEnd } from '../domain/dates'
-import { chain, decimalTotals, entryWarnings, summarize, type DayRow } from '../domain/hours'
+import { clock, clockInput, daysBetween, fmtDate, monthEnd, today } from '../domain/dates'
+import {
+  chain,
+  decimalTotals,
+  entryWarnings,
+  suggestPeriod,
+  summarize,
+  type DayRow,
+} from '../domain/hours'
 import { blankEntry, periodSchema, type Entry, type Period } from '../domain/model'
 import { etiquetaHorario, horarioVigente } from '../domain/schedule'
 import { apply, notify, useHours } from '../data/db'
@@ -21,6 +28,7 @@ export function PeriodEditor({
   const { ledger, settings } = useHours()
   const [period, setPeriod] = useState(draft)
   const [warning, setWarning] = useState('')
+  const [carry, setCarry] = useState<Period>()
   const ordered = chain(ledger.periods)
   const index = ordered.findIndex((p) => p.id === period.id)
   const previous = index < 0 ? ordered.at(-1) : ordered[index - 1]
@@ -30,7 +38,10 @@ export function PeriodEditor({
     <Dialog title={index < 0 ? 'Nuevo período' : 'Editar período'} close={close}>
       <form
         className="stack"
-        onChange={() => setWarning('')}
+        onChange={() => {
+          setWarning('')
+          setCarry(undefined)
+        }}
         onSubmit={async (e) => {
           e.preventDefault()
           if (
@@ -44,13 +55,23 @@ export function PeriodEditor({
             )
             return
           }
-          const all = chain([...ordered.filter((p) => p.id !== period.id), period])
-          const orphaned = ledger.entries.some(
-            (e) =>
-              ordered.some((p) => p.from <= e.date && p.to >= e.date) &&
-              !all.some((p) => p.from <= e.date && p.to >= e.date),
-          )
-          if (orphaned) {
+          let all = chain([...ordered.filter((p) => p.id !== period.id), period])
+          const isOrphan = (list: Period[]) =>
+            ledger.entries.some(
+              (e) =>
+                ordered.some((p) => p.from <= e.date && p.to >= e.date) &&
+                !list.some((p) => p.from <= e.date && p.to >= e.date),
+            )
+          if (isOrphan(all) && !next && index >= 0 && period.to < draft.to) {
+            // Se cerró antes: los días que sobran pasan a un período nuevo.
+            const extra = suggestPeriod(all, settings, today())
+            if (!carry) {
+              setCarry(extra)
+              return
+            }
+            all = chain([...all, extra])
+          }
+          if (isOrphan(all)) {
             setWarning(
               'Estas fechas dejarían jornadas registradas fuera de sus períodos. Revisá el rango.',
             )
@@ -109,12 +130,19 @@ export function PeriodEditor({
             Este período está bloqueado. Guardalo como Abierto para cambiar sus fechas.
           </p>
         )}
+        {carry && (
+          <p role="status" className="warning">
+            Los días del {fmtDate(carry.from)} al {fmtDate(draft.to)} ya tienen jornadas. Se pasan a
+            un período nuevo, de {periodName(carry)}, del {fmtDate(carry.from)} al{' '}
+            {fmtDate(carry.to)}. Tocá «Crear período y guardar» para confirmar.
+          </p>
+        )}
         {warning && (
           <p role="alert" className="warning">
             {warning}
           </p>
         )}
-        <button className="primary">Guardar período</button>
+        <button className="primary">{carry ? 'Crear período y guardar' : 'Guardar período'}</button>
       </form>
     </Dialog>
   )

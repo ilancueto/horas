@@ -181,12 +181,15 @@ export function leaveBalance(leaves: Ledger['leaves'], year: string, available: 
 export const overlapsLeave = (leaves: Ledger['leaves'], range: Ledger['leaves'][number]) =>
   leaves.some((l) => l.id !== range.id && l.from <= range.to && l.to >= range.from)
 
-export const compMinutes = 480
+// Horas al 100% que hacen falta para ganar un franco.
+export const compMinutes = 540
+// El saldo inicial viejo (días + minutos) se guardó con días de 8 h; se conserva así.
+export const legacyCompDayMinutes = 480
 const secondsPerCentihour = 36
 const compSeconds = compMinutes * 60
 export function compOpeningSeconds(settings: Settings) {
   return settings.compOpeningCentihours === null
-    ? (settings.compOpeningDays * compMinutes + settings.compOpeningMinutes) * 60
+    ? (settings.compOpeningDays * legacyCompDayMinutes + settings.compOpeningMinutes) * 60
     : settings.compOpeningCentihours * secondsPerCentihour
 }
 export type CompBalance = {
